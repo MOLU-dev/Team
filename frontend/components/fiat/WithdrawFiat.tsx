@@ -27,6 +27,18 @@ import { AddBeneficiaryForm } from './AddBeneficiaryForm';
 import { WithdrawalSummaryModal } from './WithdrawalSummaryModal';
 import { WithdrawalSuccessView } from './WithdrawalSuccessView';
 
+const FALLBACK_RATES_TO_NGN: Record<string, number> = {
+  NGN: 1, USD: 1500, EUR: 1620, GBP: 1920, KES: 1500 / 130, GHS: 1500 / 15.5, ZAR: 1500 / 18,
+  CAD: 1500 / 1.36, INR: 1500 / 84, BRL: 1500 / 5.4, AED: 1500 / 3.67, AUD: 1500 / 1.5,
+  JPY: 1500 / 155, TRY: 1500 / 34, MXN: 1500 / 18.5,
+};
+
+const FALLBACK_RATES_TO_USD: Record<string, number> = {
+  USD: 1, NGN: 1 / 1500, EUR: 1.08, GBP: 1.28, KES: 1 / 130, GHS: 1 / 15.5, ZAR: 1 / 18,
+  CAD: 1 / 1.36, INR: 1 / 84, BRL: 1 / 5.4, AED: 1 / 3.67, AUD: 1 / 1.5,
+  JPY: 1 / 155, TRY: 1 / 34, MXN: 1 / 18.5,
+};
+
 export default function WithdrawFiat() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -283,9 +295,8 @@ export default function WithdrawFiat() {
       };
     }
 
-    // Client-side fallback formula using mock rate for non-NGN currencies
-    const rate =
-      currency === 'EUR' ? 1750 : currency === 'GBP' ? 2050 : currency === 'USD' ? 1600 : 1;
+    // Client-side fallback formula using central rate engine reference rates
+    const rate = FALLBACK_RATES_TO_NGN[currency] || 1;
     const amtNGN = amt * rate;
     const minFeeNGN = 50;
     const basePctFeeNGN = amtNGN * 0.01;
@@ -339,10 +350,7 @@ export default function WithdrawFiat() {
     }
 
     const enteredAmount = parseFloat(amount);
-    let amountUSD = enteredAmount;
-    if (currency === 'NGN') {
-      amountUSD = enteredAmount / 1600;
-    }
+    const amountUSD = enteredAmount * (FALLBACK_RATES_TO_USD[currency] || 1);
 
     if (amountUSD > userLimits.global_usd) {
       setLimitWarning(
@@ -388,8 +396,7 @@ export default function WithdrawFiat() {
       return;
     }
 
-    const currRate =
-      currency === 'EUR' ? 1750 : currency === 'GBP' ? 2050 : currency === 'USD' ? 1600 : 1;
+    const currRate = FALLBACK_RATES_TO_NGN[currency] || 1;
     const minWithdrawal =
       currency === 'NGN' ? 1000 : currency === 'KES' ? 100 : Number((1000 / currRate).toFixed(2));
     if (amt < minWithdrawal) {

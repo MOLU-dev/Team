@@ -21,6 +21,7 @@ import {
   ChevronRight,
   Check
 } from "lucide-react"
+import { FALLBACK_COUNTRIES, type CountryOption } from "@/lib/kyc"
 
 type Step =
   | "phone_otp"
@@ -31,109 +32,6 @@ type Step =
   | "creating_account"
   | "success"
   | "error"
-
-export interface CountryOption {
-  code: string
-  name: string
-  currency: string
-  flag_emoji: string
-  document_label: string
-  document_type: string
-  document_format: string
-  dial_code: string
-  example_document: string
-}
-
-export const FALLBACK_COUNTRIES: CountryOption[] = [
-  {
-    code: "NG",
-    name: "Nigeria",
-    currency: "NGN",
-    flag_emoji: "🇳🇬",
-    document_label: "National Identity Number (NIN)",
-    document_type: "nin",
-    document_format: "11 digits",
-    dial_code: "+234",
-    example_document: "12345678901",
-  },
-  {
-    code: "US",
-    name: "United States",
-    currency: "USD",
-    flag_emoji: "🇺🇸",
-    document_label: "Social Security Number (SSN)",
-    document_type: "ssn",
-    document_format: "9 digits",
-    dial_code: "+1",
-    example_document: "123456789",
-  },
-  {
-    code: "KE",
-    name: "Kenya",
-    currency: "KES",
-    flag_emoji: "🇰🇪",
-    document_label: "National ID Number",
-    document_type: "national_id",
-    document_format: "8 digits",
-    dial_code: "+254",
-    example_document: "12345678",
-  },
-  {
-    code: "GB",
-    name: "United Kingdom",
-    currency: "GBP",
-    flag_emoji: "🇬🇧",
-    document_label: "National Insurance (NI) Number",
-    document_type: "ni_number",
-    document_format: "9 alphanumeric",
-    dial_code: "+44",
-    example_document: "QQ123456A",
-  },
-  {
-    code: "GH",
-    name: "Ghana",
-    currency: "GHS",
-    flag_emoji: "🇬🇭",
-    document_label: "Ghana Card (PIN)",
-    document_type: "ghana_card",
-    document_format: "10-15 chars",
-    dial_code: "+233",
-    example_document: "GHA-123456789-0",
-  },
-  {
-    code: "ZA",
-    name: "South Africa",
-    currency: "ZAR",
-    flag_emoji: "🇿🇦",
-    document_label: "South African ID",
-    document_type: "sa_id",
-    document_format: "13 digits",
-    dial_code: "+27",
-    example_document: "9001015009087",
-  },
-  {
-    code: "CA",
-    name: "Canada",
-    currency: "CAD",
-    flag_emoji: "🇨🇦",
-    document_label: "Social Insurance Number (SIN)",
-    document_type: "sin",
-    document_format: "9 digits",
-    dial_code: "+1",
-    example_document: "123456789",
-  },
-  {
-    code: "DE",
-    name: "Germany / EU",
-    currency: "EUR",
-    flag_emoji: "🇪🇺",
-    document_label: "National Identity Card",
-    document_type: "national_id",
-    document_format: "9-10 chars",
-    dial_code: "+49",
-    example_document: "T220001293",
-  },
-]
 
 interface NINIdentity {
   nin: string
@@ -173,9 +71,9 @@ function KYCContent() {
   const [selectedCountry, setSelectedCountry] = useState<CountryOption>(FALLBACK_COUNTRIES[0])
 
   const userCurrency = user?.currency ? user.currency.toUpperCase() : ""
-  const isCurrencyLocked = Boolean(userCurrency)
-  const isPhoneVerified = user?.phone_verified || (user?.tier || 0) >= 1
   const isTier2Verified = (user?.tier || 0) >= 2
+  const isCurrencyLocked = Boolean(userCurrency && isTier2Verified)
+  const isPhoneVerified = user?.phone_verified || (user?.tier || 0) >= 1
 
   // Initial step based on current status and requested level
   const [step, setStep] = useState<Step>(() => {
@@ -185,7 +83,15 @@ function KYCContent() {
     return "phone_otp"
   })
 
-  const [userId] = useState(() => (user?.id ? user.id : `user_${Math.random().toString(36).slice(2, 10)}`))
+  // Dynamic User ID: always use authenticated user's ID
+  const effectiveUserId = user?.id || ""
+  const [userId, setUserId] = useState(() => (user?.id ? user.id : ""))
+
+  useEffect(() => {
+    if (user?.id) {
+      setUserId(user.id)
+    }
+  }, [user?.id])
 
   // Step 1: Phone Verification
   const [phone, setPhone] = useState(user?.phone || "+2348012345678")
@@ -276,13 +182,14 @@ function KYCContent() {
 
   const handleVerifyPhone = async () => {
     if (!otpCode) return
+    const targetUserId = user?.id || userId
     setPhoneLoading(true)
     setError("")
     try {
       const res = await fetch("/api/nin/phone/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, code: otpCode, user_id: userId }),
+        body: JSON.stringify({ phone, code: otpCode, user_id: targetUserId }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Invalid OTP code")
@@ -304,12 +211,19 @@ function KYCContent() {
   const startInquiry = async () => {
     setError("")
     try {
-      const effectiveCurrency = userCurrency || selectedCountry.currency
+      const targetUserId = user?.id || userId
+      if (!targetUserId) {
+        setError("User session not found. Please log in first.")
+        setStep("error")
+        return
+      }
+      // Prioritize the user's selected country currency during onboarding/verification
+      const effectiveCurrency = (isTier2Verified && userCurrency) ? userCurrency : (selectedCountry?.currency || "NGN")
       const res = await fetch("/api/nin/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: userId,
+          user_id: targetUserId,
           nin: ninInput,
           country: selectedCountry.code,
           currency: effectiveCurrency,

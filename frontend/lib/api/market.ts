@@ -21,6 +21,22 @@ export class MarketApi extends ApiClient {
   async getMarketPrices(): Promise<MarketPricesResponse> {
     return this.request<MarketPricesResponse>('/market/prices');
   }
+
+  async convert(from: string, to: string, amount: number = 1): Promise<{
+    from: string;
+    to: string;
+    amount: number;
+    result: number;
+    rate: {
+      mid_rate: number;
+      buy_rate: number;
+      sell_rate: number;
+      spread_bps?: number;
+    };
+    timestamp: string;
+  }> {
+    return this.request(`/convert?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${amount}`);
+  }
 }
 
 export const marketApi = new MarketApi();

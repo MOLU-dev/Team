@@ -1,10 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { CheckCircle2, ArrowRight, Bookmark, X, Loader2, Sparkles, Check } from 'lucide-react';
+import { CheckCircle2, AlertCircle, ArrowRight, Bookmark, X, Loader2, Check, ExternalLink, Copy } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import { getExplorerTxUrl } from '@/lib/chains';
+
+export type TransactionStage = 'PENDING' | 'SUCCESSFUL' | 'FAILED';
 
 interface SendSuccessCardProps {
   amount?: string;
@@ -13,6 +16,9 @@ interface SendSuccessCardProps {
   selectedNetwork: string;
   chainName?: string;
   isInternal?: boolean;
+  txHash?: string | null;
+  transactionId?: string | null;
+  initialStage?: TransactionStage;
   onViewHistory: () => void;
   onBackToWallet?: () => void;
 }
@@ -24,11 +30,22 @@ export default function SendSuccessCard({
   selectedNetwork,
   chainName,
   isInternal = false,
+  txHash,
+  transactionId,
+  initialStage,
   onViewHistory,
   onBackToWallet,
 }: SendSuccessCardProps) {
   const router = useRouter();
   const displayNetwork = chainName || (selectedNetwork.charAt(0).toUpperCase() + selectedNetwork.slice(1));
+
+  // 3-Stage Lifecycle State: PENDING | SUCCESSFUL | FAILED
+  const [stage, setStage] = useState<TransactionStage>(
+    initialStage || (isInternal ? 'SUCCESSFUL' : 'PENDING')
+  );
+  const [currentTxHash, setCurrentTxHash] = useState<string | null>(txHash || null);
+  const [failureReason, setFailureReason] = useState<string | null>(null);
+  const [copiedHash, setCopiedHash] = useState(false);
 
   // Save recipient states
   const [isSaved, setIsSaved] = useState<boolean | null>(null);
@@ -39,6 +56,65 @@ export default function SendSuccessCard({
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Poll transaction lifecycle status until terminal state (SUCCESSFUL or FAILED)
+  useEffect(() => {
+    const lookupKey = currentTxHash || transactionId;
+    if (!lookupKey || isInternal || stage !== 'PENDING') return;
+
+    let isMounted = true;
+    let pollCount = 0;
+    const maxPolls = 40; // ~100s
+
+    const interval = setInterval(async () => {
+      if (!isMounted || pollCount >= maxPolls) {
+        clearInterval(interval);
+        return;
+      }
+      pollCount++;
+
+      try {
+        const res: any = await api.getTransaction(lookupKey);
+        if (!isMounted || !res || !res.success) return;
+
+        // Use sqlc-generated lifecycle stage or map status
+        const serverStage: TransactionStage | undefined = res.stage;
+        const tx = res.transaction;
+
+        if (tx?.tx_hash && !currentTxHash) {
+          setCurrentTxHash(tx.tx_hash);
+        }
+
+        if (serverStage === 'SUCCESSFUL' || serverStage === 'FAILED') {
+          setStage(serverStage);
+          if (serverStage === 'FAILED' && tx?.flag_detail) {
+            setFailureReason(tx.flag_detail);
+          }
+          clearInterval(interval);
+          return;
+        }
+
+        const rawStatus = (tx?.status || '').toLowerCase();
+        if (['confirmed', 'completed', 'finalized', 'received', 'sent'].includes(rawStatus)) {
+          setStage('SUCCESSFUL');
+          clearInterval(interval);
+        } else if (['failed', 'reorged', 'rejected', 'dropped', 'cancelled', 'expired'].includes(rawStatus)) {
+          setStage('FAILED');
+          if (tx?.flag_detail) {
+            setFailureReason(tx.flag_detail);
+          }
+          clearInterval(interval);
+        }
+      } catch (err) {
+        // Silently continue polling
+      }
+    }, 2500);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [currentTxHash, transactionId, isInternal, stage]);
 
   // Check if address is already saved
   useEffect(() => {
@@ -56,6 +132,15 @@ export default function SendSuccessCard({
         setIsSaved(false);
       });
   }, [recipientAddress, selectedNetwork, isInternal]);
+
+  const handleCopyHash = () => {
+    if (!currentTxHash) return;
+    navigator.clipboard.writeText(currentTxHash);
+    setCopiedHash(true);
+    setTimeout(() => setCopiedHash(false), 2000);
+  };
+
+  const explorerUrl = currentTxHash ? getExplorerTxUrl(selectedNetwork, currentTxHash) : null;
 
   const handleSaveRecipient = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,7 +185,7 @@ export default function SendSuccessCard({
 
   // Render Save Recipient section
   const renderSaveRecipientWidget = () => {
-    if (isSaved === null) return null; // loading check
+    if (isSaved === null) return null;
     if (isSaved && !saveSuccess) {
       return (
         <div className="mb-6 p-3 bg-cyan/10 border border-cyan/20 rounded-xl flex items-center justify-center gap-2 text-xs text-cyan animate-fade-in">
@@ -149,7 +234,6 @@ export default function SendSuccessCard({
             <button
               type="button"
               onClick={() => {
-                // Auto-suggest label
                 if (isInternal && recipientAddress?.startsWith('@')) {
                   setSaveLabel(recipientAddress);
                 } else {
@@ -272,6 +356,34 @@ export default function SendSuccessCard({
     );
   };
 
+  // Render 3-Stage Status Pill: PENDING | SUCCESSFUL | FAILED
+  const renderStatusBadge = () => {
+    switch (stage) {
+      case 'SUCCESSFUL':
+        return (
+          <span className="text-xs font-bold px-3 py-1 rounded-full uppercase bg-success/15 text-success border border-success/30 flex items-center gap-1.5 shadow-sm shadow-success/10">
+            <Check className="w-3.5 h-3.5" />
+            SUCCESSFUL
+          </span>
+        );
+      case 'FAILED':
+        return (
+          <span className="text-xs font-bold px-3 py-1 rounded-full uppercase bg-danger/15 text-danger border border-danger/30 flex items-center gap-1.5 shadow-sm shadow-danger/10">
+            <X className="w-3.5 h-3.5" />
+            FAILED
+          </span>
+        );
+      case 'PENDING':
+      default:
+        return (
+          <span className="text-xs font-bold px-3 py-1 rounded-full uppercase bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center gap-1.5 shadow-sm shadow-amber-500/10">
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            PENDING
+          </span>
+        );
+    }
+  };
+
   // Internal Transfer Success View
   if (isInternal) {
     return (
@@ -314,8 +426,9 @@ export default function SendSuccessCard({
 
           <div className="flex items-center justify-between">
             <span className="text-xs text-text-secondary uppercase tracking-wider">Status</span>
-            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase bg-success/10 text-success border border-success/20">
-              Completed
+            <span className="text-xs font-bold px-3 py-1 rounded-full uppercase bg-success/15 text-success border border-success/30 flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5" />
+              SUCCESSFUL
             </span>
           </div>
         </div>
@@ -342,19 +455,37 @@ export default function SendSuccessCard({
     );
   }
 
-  // On-Chain Crypto Transfer Success View
+  // On-Chain Crypto Transfer 3-Stage Lifecycle View
   return (
     <div className="main-card animate-fade-in text-center p-8 sm:p-12">
-      <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6">
-        <CheckCircle2 className="w-10 h-10 text-primary" />
-      </div>
+      {stage === 'SUCCESSFUL' && (
+        <div className="w-20 h-20 bg-success/15 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg shadow-success/10">
+          <CheckCircle2 className="w-10 h-10 text-success" />
+        </div>
+      )}
+
+      {stage === 'FAILED' && (
+        <div className="w-20 h-20 bg-danger/15 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg shadow-danger/10">
+          <AlertCircle className="w-10 h-10 text-danger" />
+        </div>
+      )}
+
+      {stage === 'PENDING' && (
+        <div className="w-20 h-20 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-6 relative">
+          <Loader2 className="w-10 h-10 text-amber-400 animate-spin" />
+        </div>
+      )}
 
       <h1 className="text-2xl sm:text-3xl font-bold text-text-primary mb-3">
-        Transaction Submitted
+        {stage === 'SUCCESSFUL' && 'Transaction Successful'}
+        {stage === 'FAILED' && 'Transaction Failed'}
+        {stage === 'PENDING' && 'Transaction Pending'}
       </h1>
 
       <p className="text-text-secondary mb-8 max-w-md mx-auto text-sm sm:text-base leading-relaxed">
-        Your transaction has been created successfully. Your funds have been reserved while we prepare and process your transaction on the blockchain.
+        {stage === 'SUCCESSFUL' && 'Your transaction has completed successfully and blockchain confirmations have been verified.'}
+        {stage === 'FAILED' && (failureReason || 'Your transaction could not be completed. Any reserved funds have been safely returned to your available balance.')}
+        {stage === 'PENDING' && 'Your transaction has been submitted to the blockchain network. Funds remain reserved until confirmation depth is reached.'}
       </p>
 
       <div className="p-5 bg-deep-navy/40 border border-border rounded-xl mb-6 text-left space-y-4">
@@ -379,11 +510,42 @@ export default function SendSuccessCard({
           </span>
         </div>
 
+        {currentTxHash && (
+          <div className="pb-3 border-b border-border/50">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs text-text-secondary uppercase tracking-wider font-semibold">Transaction Hash</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyHash}
+                  className="text-xs text-text-secondary hover:text-cyan flex items-center gap-1 transition-colors"
+                  title="Copy Hash"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>{copiedHash ? 'Copied' : 'Copy'}</span>
+                </button>
+                {explorerUrl && (
+                  <a
+                    href={explorerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-cyan hover:underline flex items-center gap-1"
+                  >
+                    <span>Explorer</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            </div>
+            <div className="p-2 rounded-lg bg-card-bg/60 border border-border/40 font-mono text-xs text-text-secondary break-all">
+              {currentTxHash}
+            </div>
+          </div>
+        )}
+
         <div className="flex items-center justify-between">
           <span className="text-sm font-semibold text-text-primary">Status:</span>
-          <span className="text-xs font-medium px-2.5 py-0.5 rounded-full lowercase bg-warning/10 text-warning border border-warning/20">
-            processing
-          </span>
+          {renderStatusBadge()}
         </div>
       </div>
 
@@ -391,11 +553,23 @@ export default function SendSuccessCard({
       {renderSaveRecipientWidget()}
 
       <p className="text-xs sm:text-sm text-text-secondary mb-8 max-w-md mx-auto leading-relaxed">
-        Your transaction details will be available in a few minutes. You can check your{' '}
-        <Link href="/history" className="text-cyan hover:underline font-medium">
-          transaction history
-        </Link>{' '}
-        to track its progress.
+        {stage === 'PENDING' ? (
+          <>
+            You can keep this page open for live status or check your{' '}
+            <Link href="/history" className="text-cyan hover:underline font-medium">
+              transaction history
+            </Link>{' '}
+            anytime.
+          </>
+        ) : (
+          <>
+            Review the updated balances in your{' '}
+            <Link href="/history" className="text-cyan hover:underline font-medium">
+              transaction history
+            </Link>
+            .
+          </>
+        )}
       </p>
 
       <div className="flex gap-3">
@@ -409,3 +583,4 @@ export default function SendSuccessCard({
     </div>
   );
 }
+

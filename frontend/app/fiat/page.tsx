@@ -101,9 +101,20 @@ export default function FiatPage() {
   const currentBalance = balances[selectedCurrency] || 0;
   const currentFiat = fiatValues[selectedCurrency] ?? (
     selectedCurrency === 'USD' ? currentBalance :
-    selectedCurrency === 'NGN' ? currentBalance / 1600 :
+    selectedCurrency === 'NGN' ? currentBalance / 1500 :
     selectedCurrency === 'EUR' ? currentBalance * 1.08 :
-    selectedCurrency === 'GBP' ? currentBalance * 1.28 : currentBalance
+    selectedCurrency === 'GBP' ? currentBalance * 1.28 :
+    selectedCurrency === 'KES' ? currentBalance / 130 :
+    selectedCurrency === 'GHS' ? currentBalance / 15.5 :
+    selectedCurrency === 'ZAR' ? currentBalance / 18 :
+    selectedCurrency === 'CAD' ? currentBalance / 1.36 :
+    selectedCurrency === 'INR' ? currentBalance / 84 :
+    selectedCurrency === 'BRL' ? currentBalance / 5.4 :
+    selectedCurrency === 'AED' ? currentBalance / 3.67 :
+    selectedCurrency === 'AUD' ? currentBalance / 1.5 :
+    selectedCurrency === 'JPY' ? currentBalance / 155 :
+    selectedCurrency === 'TRY' ? currentBalance / 34 :
+    selectedCurrency === 'MXN' ? currentBalance / 18.5 : currentBalance
   );
 
   const getCurrencyPrefix = (curr: string) => {
@@ -112,6 +123,17 @@ export default function FiatPage() {
       case 'NGN': return '₦';
       case 'EUR': return '€';
       case 'GBP': return '£';
+      case 'KES': return 'KSh';
+      case 'GHS': return 'GH₵';
+      case 'ZAR': return 'R';
+      case 'CAD': return 'CA$';
+      case 'INR': return '₹';
+      case 'BRL': return 'R$';
+      case 'AED': return 'AED ';
+      case 'AUD': return 'A$';
+      case 'JPY': return '¥';
+      case 'TRY': return '₺';
+      case 'MXN': return 'MX$';
       default: return '';
     }
   };

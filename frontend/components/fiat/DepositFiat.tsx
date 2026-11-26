@@ -17,7 +17,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { getAssetIcon } from '@/lib/chains';
+import { getAssetIcon, getCurrencySymbol } from '@/lib/chains';
 import { useAuth } from '@/components/providers/AuthProvider';
 
 interface PendingPayment {
@@ -51,6 +51,27 @@ export default function DepositFiat() {
   const [secondsLeft, setSecondsLeft] = useState<number>(30 * 60);
   const [depositSuccess, setDepositSuccess] = useState<boolean>(false);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const [rateToNGN, setRateToNGN] = useState<number>(() => (queryCurrency === 'EUR' ? 1620 : queryCurrency === 'GBP' ? 1920 : 1500));
+
+  useEffect(() => {
+    if (!currency || currency === 'NGN') return;
+    let cancelled = false;
+    api.convert(currency, 'NGN', 1).then((res) => {
+      if (!cancelled && res?.result) {
+        setRateToNGN(res.result);
+      }
+    }).catch(() => {
+      const fallbackToNGN: Record<string, number> = {
+        USD: 1500, EUR: 1620, GBP: 1920, KES: 1500 / 130, GHS: 1500 / 15.5, ZAR: 1500 / 18,
+        CAD: 1500 / 1.36, INR: 1500 / 84, BRL: 1500 / 5.4, AED: 1500 / 3.67, AUD: 1500 / 1.5,
+        JPY: 1500 / 155, TRY: 1500 / 34, MXN: 1500 / 18.5,
+      };
+      if (!cancelled && fallbackToNGN[currency]) {
+        setRateToNGN(fallbackToNGN[currency]);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [currency]);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -130,12 +151,19 @@ export default function DepositFiat() {
       try {
         let amountUSD = enteredAmount;
         if (currency !== 'USD') {
-          const priceRes = await api.getPrices();
-          const priceData = priceRes.prices?.find((p: any) => p.symbol === currency);
-          if (priceData && priceData.price) {
-            amountUSD = enteredAmount * priceData.price;
-          } else if (currency === 'NGN') {
-            amountUSD = enteredAmount / 1600; 
+          try {
+            const conv = await api.convert(currency, 'USD', enteredAmount);
+            if (conv && conv.result) {
+              amountUSD = conv.result;
+            }
+          } catch {
+            const fallbackRatesToUSD: Record<string, number> = {
+              USD: 1, NGN: 1 / 1500, EUR: 1.08, GBP: 1.28, KES: 1 / 130, GHS: 1 / 15.5, ZAR: 1 / 18,
+              CAD: 1 / 1.36, INR: 1 / 84, BRL: 1 / 5.4, AED: 1 / 3.67, AUD: 1 / 1.5, JPY: 1 / 155,
+              TRY: 1 / 34, MXN: 1 / 18.5,
+            };
+            const r = fallbackRatesToUSD[currency] || 1;
+            amountUSD = enteredAmount * r;
           }
         }
 
@@ -525,22 +553,22 @@ export default function DepositFiat() {
                     : 'bg-white/5 border-border/60 text-text-secondary hover:border-cyan/50 hover:text-text-primary'
                 }`}
               >
-                {currency === 'USD' ? '$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : '₦'}{val.toLocaleString()}
+                {getCurrencySymbol(currency)}{val.toLocaleString()}
               </button>
             ))}
           </div>
 
-          {/* Converted NGN preview when depositing in user currency */}
+          {/* Converted NGN preview when depositing in non-NGN currency */}
           {currency !== 'NGN' && parseFloat(amount || '0') > 0 && (
             <div className="p-3 bg-cyan/10 border border-cyan/20 rounded-xl mb-3 space-y-1">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-text-secondary">Converted for deposit (NGN):</span>
                 <span className="font-bold text-cyan font-mono">
-                  ₦{(parseFloat(amount) * (currency === 'EUR' ? 1750 : currency === 'GBP' ? 2050 : 1600)).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} NGN
+                  ₦{(parseFloat(amount) * rateToNGN).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} NGN
                 </span>
               </div>
               <div className="text-[11px] text-text-tertiary text-right">
-                Mock Rate: 1 {currency} ≈ ₦{(currency === 'EUR' ? 1750 : currency === 'GBP' ? 2050 : 1600).toLocaleString('en-NG')} NGN
+                Exchange Rate: 1 {currency} ≈ ₦{rateToNGN.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} NGN
               </div>
             </div>
           )}

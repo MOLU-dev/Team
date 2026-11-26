@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { api, Balance } from '@/lib/api';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { useWebSocket } from '@/lib/websocket';
 import { Eye, EyeOff, RefreshCw, History } from 'lucide-react';
 import Link from 'next/link';
@@ -30,35 +31,26 @@ const DISPLAY_MODES: DisplayMode[] = [
   { id: 'BUSD', label: 'In BUSD' },
 ];
 
-const MOCK_PRICES: Record<string, number> = {
-  'BTC': 65432.10,
-  'ETH': 3456.78,
-  'BNB': 589.45,
-  'SOL': 145.32,
-  'TRX': 0.1234,
-  'XRP': 0.6123,
-  'LTC': 84.56,
-  'DOGE': 0.1456,
-  'DASH': 34.12,
-  'BCH': 445.67,
-  'USDT': 1.00,
-  'USDC': 1.00,
-  'BUSD': 1.00,
-  'EURC': 1.08,
-};
-
-
 export default function BalanceCard() {
+  const { user } = useAuth();
   const [totalBalance, setTotalBalance] = useState<number>(0);
   const [totalChange24h, setTotalChange24h] = useState<number>(0);
   const [nativeBalance, setNativeBalance] = useState<string>('0.000');
-  const [fiatCurrency, setFiatCurrency] = useState<string>('NGN');
+  const [fiatCurrency, setFiatCurrency] = useState<string>(() => user?.currency || '');
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [displayModeIndex, setDisplayModeIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
   const isInitialLoad = useRef(true);
+
+  // Sync fiat currency if user profile loads or changes
+  useEffect(() => {
+    if (user?.currency) {
+      setFiatCurrency(user.currency);
+    }
+  }, [user?.currency]);
+
   // Use a ref for fiatCurrency inside fetchBalances to avoid a
   // fetch→setFiatCurrency→re-create callback→re-fetch loop.
   const fiatCurrencyRef = useRef(fiatCurrency);
@@ -72,7 +64,7 @@ export default function BalanceCard() {
       if (response.success && response.balances) {
         let currentTotal = 0;
         let prevTotal = 0;
-        let newFiatCurrency = fiatCurrencyRef.current || 'USD';
+        let newFiatCurrency = user?.currency || fiatCurrencyRef.current || '';
         const newPrices: Record<string, number> = {};
         
         // Track individual asset amounts for the sub-balance display
@@ -82,18 +74,14 @@ export default function BalanceCard() {
           const processEntry = (fiatVal: number, amountVal: number, change: number, price: number, currency: string) => {
             const normalized = normalizeSymbol(currency);
             
-            // Apply mock price if real price is missing
-            let effectivePrice = price;
-            if (effectivePrice <= 0 && MOCK_PRICES[normalized]) {
-              effectivePrice = MOCK_PRICES[normalized];
-            }
-            
+            // Prices and fiat values are calculated centrally by the backend Rate Engine in the user's currency
+            const effectivePrice = price;
             if (effectivePrice > 0) newPrices[normalized] = effectivePrice;
             
             // Track amount for sub-balance logic
             assetAmounts[normalized] = (assetAmounts[normalized] || 0) + amountVal;
 
-            // Use fiat value from backend if available, otherwise calculate it
+            // Use fiat value from backend Rate Engine if available, otherwise calculate it from rate engine price
             let effectiveFiatVal = fiatVal;
             if (effectiveFiatVal === 0 && amountVal > 0 && effectivePrice > 0) {
               effectiveFiatVal = amountVal * effectivePrice;
@@ -212,6 +200,13 @@ export default function BalanceCard() {
   const formatValue = () => {
     if (hidden) return '••••••';
     if (currentMode.id === 'fiat') {
+      if (!fiatCurrency) {
+        // If user has not completed KYC Tier 2 / has no fiat currency assigned, show plain formatted balance (default 0.00) without forced fiat symbol
+        return totalBalance.toLocaleString('en-US', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+      }
       return new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: fiatCurrency,
@@ -302,7 +297,7 @@ export default function BalanceCard() {
         {/* Sub-balance + change pill */}
         <div className="flex items-center gap-3 mt-2">
           {!hidden && (
-            <span className="text-xs sm:text-sm text-text-secondary">≈ {nativeBalance} ETH</span>
+            <span className="text-xs sm:text-sm text-text-secondary">≈ {nativeBalance}</span>
           )}
           <span
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold ${

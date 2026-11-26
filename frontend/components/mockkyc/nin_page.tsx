@@ -1,2 +1,3 @@
-export { default, FALLBACK_COUNTRIES } from "@/app/kyc/page"
-export type { CountryOption } from "@/app/kyc/page"
+export { default } from "@/app/kyc/page"
+export { FALLBACK_COUNTRIES } from "@/lib/kyc"
+export type { CountryOption } from "@/lib/kyc"

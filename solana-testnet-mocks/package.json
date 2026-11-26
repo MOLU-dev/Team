@@ -1,0 +1,22 @@
+{
+  "name": "solana-devnet-mock-stables",
+  "version": "1.0.0",
+  "description": "Mock USDC/USDT/EURC SPL tokens for Solana devnet development",
+  "scripts": {
+    "genkey": "node scripts/genkey.js",
+    "deploy": "node scripts/deploy.js",
+    "mint": "node scripts/mint.js",
+    "transfer": "node scripts/transfer.js",
+    "balance": "node scripts/balance.js",
+    "rent": "node scripts/rent.js",
+    "tx": "node scripts/tx.js",
+    "status": "node scripts/tx.js"
+  },
+  "dependencies": {
+    "@solana/spl-token": "^0.4.9",
+    "@solana/web3.js": "^1.95.0",
+    "bs58": "^5.0.0",
+    "dotenv": "^16.4.5"
+  },
+  "packageManager": "yarn@4.9.2+sha512.1fc009bc09d13cfd0e19efa44cbfc2b9cf6ca61482725eb35bbc5e257e093ebf4130db6dfe15d604ff4b79efd8e1e8e99b25fa7d0a6197c9f9826358d4d65c3c"
+}

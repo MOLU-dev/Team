@@ -519,6 +519,14 @@ export function getCurrencySymbol(symbol: string): string {
     case 'KES': return 'KSh';
     case 'GHS': return 'GH₵';
     case 'ZAR': return 'R';
+    case 'CAD': return 'CA$';
+    case 'INR': return '₹';
+    case 'BRL': return 'R$';
+    case 'AED': return 'AED ';
+    case 'AUD': return 'A$';
+    case 'JPY': return '¥';
+    case 'TRY': return '₺';
+    case 'MXN': return 'MX$';
     default: return symbol;
   }
 }

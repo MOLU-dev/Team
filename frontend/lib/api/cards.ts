@@ -60,14 +60,14 @@ export const cardApi = {
     });
   },
 
-  getSpendPriority: async (id: string): Promise<{ success: boolean; primary_asset: string; priority_order: string[]; algorithm?: string; spend_strategy?: string; daily_limit?: number; monthly_limit?: number; balances?: any[] }> => {
+  getSpendPriority: async (id: string): Promise<{ success: boolean; primary_asset: string; primary_chain?: string; priority_order: string[]; algorithm?: string; spend_strategy?: string; daily_limit?: number; monthly_limit?: number; balances?: any[] }> => {
     return client.request(`/cards/${id}/spend-priority`);
   },
 
-  setSpendPriority: async (id: string, primaryAsset: string, priorityOrder?: string[], dailyLimit?: number, monthlyLimit?: number, algorithm?: string): Promise<ApiResponse> => {
+  setSpendPriority: async (id: string, primaryAsset: string, priorityOrder?: string[], dailyLimit?: number, monthlyLimit?: number, algorithm?: string, primaryChain?: string): Promise<ApiResponse> => {
     return client.request<ApiResponse>(`/cards/${id}/spend-priority`, {
       method: 'PUT',
-      body: JSON.stringify({ primary_asset: primaryAsset, priority_order: priorityOrder, daily_limit: dailyLimit, monthly_limit: monthlyLimit, algorithm: algorithm || 'priority', spend_strategy: algorithm || 'priority' }),
+      body: JSON.stringify({ primary_asset: primaryAsset, primary_chain: primaryChain, priority_order: priorityOrder, daily_limit: dailyLimit, monthly_limit: monthlyLimit, algorithm: algorithm || 'priority', spend_strategy: algorithm || 'priority' }),
     });
   },
 

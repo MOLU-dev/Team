@@ -1,0 +1,26 @@
+{
+  "name": "tron-testnet-mock-usdt",
+  "version": "1.0.0",
+  "description": "Mock USDT TRC20 token for Tron Nile/Shasta testnet development",
+  "scripts": {
+    "compile": "tronbox compile",
+    "deploy": "tronbox migrate --network shasta",
+    "mint": "node scripts/mint.js",
+    "transfer": "node scripts/transfer.js",
+    "balance": "node scripts/balance.js",
+    "tx": "node scripts/tx.js",
+    "status": "node scripts/tx.js",
+    "convert-address": "node scripts/hex-to-base58.js",
+    "address": "node scripts/address.js"
+  },
+  "devDependencies": {
+    "tronbox": "4.10.0"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.6.1",
+    "dotenv": "^16.4.5",
+    "tronweb": "^6.0.0",
+    "tslib": "^2.5.0"
+  },
+  "packageManager": "yarn@4.9.2+sha512.1fc009bc09d13cfd0e19efa44cbfc2b9cf6ca61482725eb35bbc5e257e093ebf4130db6dfe15d604ff4b79efd8e1e8e99b25fa7d0a6197c9f9826358d4d65c3c"
+}

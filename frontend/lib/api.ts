@@ -199,6 +199,10 @@ class CombinedApi extends WalletApi {
     return this.marketApi.getPrices();
   }
 
+  async convert(from: string, to: string, amount: number = 1) {
+    return this.marketApi.convert(from, to, amount);
+  }
+
   // getTransaction is inherited from WalletApi — fetches a single tx by ID
   async getTransaction(id: string) {
     return super.getTransaction(id);

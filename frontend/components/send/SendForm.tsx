@@ -522,6 +522,8 @@ export default function SendForm() {
         selectedNetwork={selectedNetwork}
         chainName={isInternal ? 'Internal Transfer' : currentChain?.name}
         isInternal={isInternal}
+        txHash={txHash}
+        initialStage={isInternal ? 'SUCCESSFUL' : 'PENDING'}
         onViewHistory={() => router.push('/history')}
         onBackToWallet={() => router.push('/wallet')}
       />

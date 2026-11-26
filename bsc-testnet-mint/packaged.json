@@ -1,0 +1,21 @@
+{
+  "name": "bsc-testnet-mock-stables",
+  "version": "1.0.0",
+  "description": "Mock USDT/USDC BEP-20 tokens for BSC testnet development",
+  "scripts": {
+    "compile": "hardhat compile",
+    "deploy": "hardhat run scripts/deploy.js --network bscTestnet",
+    "mint": "hardhat run scripts/mint.js --network bscTestnet",
+    "transfer": "hardhat run scripts/transfer.js --network bscTestnet",
+    "balance": "hardhat run scripts/balance.js --network bscTestnet",
+    "balance": "hardhat run scripts/balance.js --network bscTestnet"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.22.0",
+    "dotenv": "^16.4.5"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.0.0"
+  }
+}

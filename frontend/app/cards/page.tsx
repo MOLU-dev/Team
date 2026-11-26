@@ -36,6 +36,7 @@ export default function CardsPage() {
   const [loadingSensitive, setLoadingSensitive] = useState(false);
   const [isPriorityModalOpen, setIsPriorityModalOpen] = useState(false);
   const [primaryAsset, setPrimaryAsset] = useState('USD');
+  const [primaryChain, setPrimaryChain] = useState<string>('');
   const [spendAlgorithm, setSpendAlgorithm] = useState<'priority' | 'highest_balance' | 'lowest_balance' | 'stablecoins_first'>('priority');
   const [userBalances, setUserBalances] = useState<any[]>([]);
   const [loadingPriority, setLoadingPriority] = useState(false);
@@ -145,6 +146,7 @@ export default function CardsPage() {
       const res = await cardApi.getSpendPriority(cardId);
       if (res.success) {
         if (res.primary_asset) setPrimaryAsset(res.primary_asset);
+        if (res.primary_chain) setPrimaryChain(res.primary_chain);
         if (res.algorithm) setSpendAlgorithm(res.algorithm as any);
       }
       if (res.monthly_limit) setMonthlyLimit(String(res.monthly_limit));
@@ -162,6 +164,7 @@ export default function CardsPage() {
       const res = await cardApi.getSpendPriority(selectedCard.id);
       if (res.success) {
         if (res.primary_asset) setPrimaryAsset(res.primary_asset);
+        if (res.primary_chain) setPrimaryChain(res.primary_chain);
         if (res.algorithm) setSpendAlgorithm(res.algorithm as any);
         if (res.monthly_limit) setMonthlyLimit(String(res.monthly_limit));
         if (res.balances) setUserBalances(res.balances);
@@ -173,16 +176,32 @@ export default function CardsPage() {
     }
   };
 
-  const saveSpendPriority = async (newPrimary: string) => {
+  const saveSpendPriority = async (newPrimary: string, newChain?: string) => {
     if (!selectedCard) return;
+
+    const multiChainAssets: Record<string, string[]> = {
+      'USDT': ['bsc', 'ethereum', 'tron', 'solana'],
+      'USDC': ['ethereum', 'bsc', 'solana'],
+      'EURC': ['ethereum', 'solana'],
+    };
+
+    const targetChain = newChain !== undefined ? newChain : primaryChain;
+    const isMultiChain = Boolean(multiChainAssets[newPrimary.toUpperCase()]);
+
+    if (isMultiChain && !targetChain) {
+      toast.error(`Please select a blockchain network for ${newPrimary}`);
+      return;
+    }
+
     setSavingPriority(true);
     try {
       const mLimit = parseFloat(monthlyLimit) || 0;
-      const allAssets = ['USD', 'USDT', 'USDC', 'BTC', 'ETH', 'SOL', 'BNB', 'TRX', 'XRP'];
+      const allAssets = ['USD', 'USDT', 'USDC', 'BTC', 'ETH', 'SOL', 'BNB', 'TRX', 'XRP', 'EURC'];
       const order = [newPrimary, ...allAssets.filter(a => a !== newPrimary)];
-      await cardApi.setSpendPriority(selectedCard.id, newPrimary, order, 0, mLimit, spendAlgorithm);
+      await cardApi.setSpendPriority(selectedCard.id, newPrimary, order, 0, mLimit, spendAlgorithm, targetChain);
       setPrimaryAsset(newPrimary);
-      toast.success(`Spend algorithm & limits updated`);
+      setPrimaryChain(targetChain);
+      toast.success(`Spend algorithm & network settings updated`);
       setIsPriorityModalOpen(false);
     } catch (err: any) {
       toast.error(err.message || 'Failed to update spend settings');
@@ -502,32 +521,122 @@ export default function CardsPage() {
                 <>
                   <div className="flex-1 overflow-y-auto pr-2 space-y-5 my-1">
                     <div>
-                      <label className="text-xs font-bold text-text-secondary uppercase tracking-wider mb-2 block">
-                        Primary Spending Asset
-                      </label>
-                      <div className="grid grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
-                        {['USD', 'USDT', 'USDC', 'BTC', 'ETH', 'SOL'].map((asset) => {
-                          const bal = userBalances.find((b: any) => b.currency?.toUpperCase() === asset);
-                          const isSelected = primaryAsset.toUpperCase() === asset;
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-xs font-bold text-text-secondary uppercase tracking-wider block">
+                          Primary Spending Asset & Network
+                        </label>
+                        {primaryChain && (
+                          <span className="text-[10px] text-cyan font-mono uppercase bg-cyan/10 px-2 py-0.5 rounded border border-cyan/20">
+                            {primaryAsset} on {primaryChain}
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {[
+                          { symbol: 'USD', name: 'US Dollar', chains: [{ id: 'fiat', label: 'Fiat Balance' }] },
+                          { symbol: 'USDT', name: 'Tether USD', chains: [{ id: 'bsc', label: 'BSC (BEP20)' }, { id: 'ethereum', label: 'Ethereum (ERC20)' }, { id: 'tron', label: 'TRON (TRC20)' }, { id: 'solana', label: 'Solana (SPL)' }] },
+                          { symbol: 'USDC', name: 'USD Coin', chains: [{ id: 'ethereum', label: 'Ethereum (ERC20)' }, { id: 'bsc', label: 'BSC (BEP20)' }, { id: 'solana', label: 'Solana (SPL)' }] },
+                          { symbol: 'BTC', name: 'Bitcoin', chains: [{ id: 'bitcoin', label: 'Bitcoin' }] },
+                          { symbol: 'ETH', name: 'Ethereum', chains: [{ id: 'ethereum', label: 'Ethereum' }] },
+                          { symbol: 'SOL', name: 'Solana', chains: [{ id: 'solana', label: 'Solana' }] },
+                          { symbol: 'BNB', name: 'BNB', chains: [{ id: 'bsc', label: 'BNB Chain' }] },
+                          { symbol: 'TRX', name: 'TRON', chains: [{ id: 'tron', label: 'TRON Network' }] },
+                          { symbol: 'XRP', name: 'XRP', chains: [{ id: 'xrpl', label: 'XRP Ledger' }] },
+                          { symbol: 'EURC', name: 'Euro Coin', chains: [{ id: 'ethereum', label: 'Ethereum' }, { id: 'solana', label: 'Solana' }] },
+                        ].map((assetItem) => {
+                          const isSelected = primaryAsset.toUpperCase() === assetItem.symbol;
+                          const activeChain = isSelected && primaryChain ? primaryChain : assetItem.chains[0]?.id;
+                          const totalAssetBal = userBalances
+                            .filter((b: any) => b.currency?.toUpperCase() === assetItem.symbol)
+                            .reduce((acc: number, curr: any) => acc + (parseFloat(curr.available_balance) || 0), 0);
+
                           return (
-                            <button
-                              key={asset}
-                              type="button"
-                              onClick={() => setPrimaryAsset(asset)}
-                              className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                            <div
+                              key={assetItem.symbol}
+                              className={`p-3 rounded-xl border transition-all cursor-pointer ${
                                 isSelected
                                   ? 'bg-cyan/15 border-cyan text-cyan'
                                   : 'bg-white/5 border-white/10 text-text-secondary hover:border-white/20'
                               }`}
+                              onClick={() => {
+                                setPrimaryAsset(assetItem.symbol);
+                                if (assetItem.chains.length > 0) {
+                                  const chainWithBal = assetItem.chains.find((c) => {
+                                    const b = userBalances.find(
+                                      (ub: any) =>
+                                        ub.currency?.toUpperCase() === assetItem.symbol &&
+                                        ub.chain?.toLowerCase() === c.id.toLowerCase()
+                                    );
+                                    return b && parseFloat(b.available_balance || '0') > 0;
+                                  });
+                                  if (chainWithBal) {
+                                    setPrimaryChain(chainWithBal.id);
+                                  } else if (!assetItem.chains.some((c) => c.id.toLowerCase() === primaryChain.toLowerCase())) {
+                                    setPrimaryChain(assetItem.chains[0].id);
+                                  }
+                                }
+                              }}
                             >
-                              <div>
-                                <p className="font-bold text-sm text-text-primary">{asset}</p>
-                                <p className="text-[10px] text-text-secondary">
-                                  Bal: {bal ? parseFloat(bal.available_balance || '0').toFixed(2) : '0.00'}
-                                </p>
+                              <div className="flex items-center justify-between">
+                                <div>
+                                  <div className="flex items-center gap-2">
+                                    <p className="font-bold text-sm text-text-primary">{assetItem.symbol}</p>
+                                    <span className="text-[10px] text-text-secondary font-normal">
+                                      {assetItem.name}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-text-secondary mt-0.5">
+                                    Available: <span className="font-semibold text-text-primary">{totalAssetBal.toFixed(4)}</span>
+                                  </p>
+                                </div>
+                                {isSelected && <Check size={16} className="text-cyan shrink-0" />}
                               </div>
-                              {isSelected && <Check size={16} className="text-cyan" />}
-                            </button>
+
+                              {/* Multi-chain selector for stablecoins & assets with multi-chain support */}
+                              {isSelected && assetItem.chains.length > 1 && (
+                                <div className="mt-2.5 pt-2 border-t border-cyan/20">
+                                  <div className="text-[10px] text-text-secondary font-medium mb-1.5 flex items-center justify-between">
+                                    <span>Select Chain / Network:</span>
+                                    <span className="text-cyan font-bold capitalize">
+                                      Active: {primaryChain || assetItem.chains[0].id}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {assetItem.chains.map((chainOption) => {
+                                      const isChainActive =
+                                        (primaryChain || assetItem.chains[0].id).toLowerCase() ===
+                                        chainOption.id.toLowerCase();
+                                      const chainBal = userBalances.find(
+                                        (b: any) =>
+                                          b.currency?.toUpperCase() === assetItem.symbol &&
+                                          b.chain?.toLowerCase() === chainOption.id.toLowerCase()
+                                      );
+                                      const chainAmount = chainBal
+                                        ? parseFloat(chainBal.available_balance || '0').toFixed(2)
+                                        : '0.00';
+                                      return (
+                                        <button
+                                          key={chainOption.id}
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setPrimaryChain(chainOption.id);
+                                          }}
+                                          className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition-all flex items-center gap-1 ${
+                                            isChainActive
+                                              ? 'bg-cyan text-midnight font-bold shadow-sm'
+                                              : 'bg-white/10 text-text-secondary hover:text-text-primary hover:bg-white/15'
+                                          }`}
+                                        >
+                                          <span>{chainOption.label}</span>
+                                          <span className="opacity-80">({chainAmount})</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
@@ -629,7 +738,7 @@ export default function CardsPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => saveSpendPriority(primaryAsset)}
+                      onClick={() => saveSpendPriority(primaryAsset, primaryChain)}
                       disabled={savingPriority}
                       className="flex-1 py-2.5 rounded-xl bg-cyan hover:bg-electric-blue text-midnight font-bold text-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-cyan/20 cursor-pointer disabled:opacity-50"
                     >

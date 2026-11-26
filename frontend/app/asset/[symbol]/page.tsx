@@ -37,23 +37,6 @@ interface AssetData {
 
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 
-const MOCK_PRICES: Record<string, number> = {
-  'BTC': 65432.10,
-  'ETH': 3456.78,
-  'BNB': 589.45,
-  'SOL': 145.32,
-  'TRX': 0.1234,
-  'XRP': 0.6123,
-  'LTC': 84.56,
-  'DOGE': 0.1456,
-  'DASH': 34.12,
-  'BCH': 445.67,
-  'USDT': 1.00,
-  'USDC': 1.00,
-  'BUSD': 1.00,
-  'EURC': 1.08,
-};
-
 export default function AssetPage() {
   const params = useParams();
   const router = useRouter();
@@ -199,14 +182,6 @@ export default function AssetPage() {
           });
         }
       });
-
-      // If price was 0 from backend, use mock price as fallback
-      if (effectivePrice === 0 && MOCK_PRICES[symbol]) {
-        effectivePrice = MOCK_PRICES[symbol];
-        if (totalAllChainsAmount > 0 && totalAllChainsFiat === 0) {
-          totalAllChainsFiat = totalAllChainsAmount * effectivePrice;
-        }
-      }
 
       // Determine hero card amount & fiat:
       // If a chain was explicitly selected (e.g. ?chain=bsc), display that chain's balance.

@@ -18,6 +18,7 @@ import {
   normalizeSymbol,
 } from '@/lib/chains';
 import { useAppConfig } from '@/hooks/useAppConfig';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { formatCryptoAmount, formatNumberWithCommas } from '@/lib/utils';
 
 interface AssetEntry {
@@ -83,7 +84,24 @@ function AssetRow({ asset }: { asset: AssetEntry }) {
   );
 }
 
+function formatFiatValue(fiatVal: number, currency?: string) {
+  if (!currency) {
+    return `$${formatNumberWithCommas(fiatVal, 2)}`;
+  }
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(fiatVal);
+  } catch {
+    return `${currency} ${formatNumberWithCommas(fiatVal, 2)}`;
+  }
+}
+
 export default function AssetsList() {
+  const { user } = useAuth();
   const [assets, setAssets] = useState<AssetEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const { config: appConfig } = useAppConfig();
@@ -95,6 +113,7 @@ export default function AssetsList() {
       const response = await api.getAllBalances();
       if (response.success && response.balances) {
         const entryMap: Record<string, AssetEntry> = {};
+        let activeFiatCurrency = user?.currency || '';
 
         // Step 1: pre-populate from ASSETS registry
         Object.values(ASSETS).forEach(asset => {
@@ -156,6 +175,10 @@ export default function AssetsList() {
             };
           }
 
+          if (b.fiat_currency) {
+            activeFiatCurrency = b.fiat_currency;
+          }
+
           const entry = entryMap[key];
           const fiatVal = parseFloat(b.fiat_value || '0');
           const amountVal = parseFloat(b.balance || b.total_balance || b.available_balance || '0');
@@ -164,7 +187,7 @@ export default function AssetsList() {
           const fmt = decimals !== undefined && decimals <= 2 ? 2 : 4;
 
           entry.amount = isFiat ? `${formatNumberWithCommas(amountVal, 2)} ${currency}` : `${formatCryptoAmount(amountVal, 8, fmt)} ${currency}`;
-          entry.value = `$${formatNumberWithCommas(fiatVal, 2)}`;
+          entry.value = formatFiatValue(fiatVal, b.fiat_currency || activeFiatCurrency);
           entry.priceChange24h = change;
           entry.totalFiat = fiatVal;
           if (isFiat) {
@@ -187,7 +210,7 @@ export default function AssetsList() {
             const decimals = ASSETS[entry.symbol]?.decimals;
             const fmt = decimals !== undefined && decimals <= 2 ? 2 : 4;
             entry.amount = `${formatCryptoAmount(0, 8, fmt)} ${entry.symbol}`;
-            entry.value = '$0.00';
+            entry.value = formatFiatValue(0, activeFiatCurrency);
           }
           return entry;
         });
